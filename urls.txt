@@ -1,0 +1,6 @@
+Pride and Prejudice	https://archive.org/download/prideprejudiceno00austuoft/prideprejudiceno00austuoft_djvu.txt
+Jane Eyre	https://archive.org/download/janeeyreautobiog00bronuoft/janeeyreautobiog00bronuoft_djvu.txt
+Moby-Dick	https://archive.org/download/mobydickorwhale01melv/mobydickorwhale01melv_djvu.txt
+Vanity Fair	https://archive.org/download/vanityfairnovelw1848thac/vanityfairnovelw1848thac_djvu.txt
+David Copperfield	https://archive.org/download/personalhistoryo00dickuoft/personalhistoryo00dickuoft_djvu.txt
+Middlemarch	https://archive.org/download/middlemarchastu12eliogoog/middlemarchastu12eliogoog_djvu.txt

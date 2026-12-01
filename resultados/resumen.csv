@@ -1,0 +1,2 @@
+libros,palabras_unicas,procesos,tiempo_serial,tiempo_paralelo,speedup,coinciden,observacion
+6,47912,4,0.149814,0.050944999999998686,2.9407007557170255,SI,"Medición única; tiempos de conteo, sin descarga ni vocabulario."

@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+bolsa_palabras
+data/*.txt
+data/manifest.tsv
+data/fuentes.json
