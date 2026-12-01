@@ -5,47 +5,244 @@ cada columna una palabra y cada celda su frecuencia entera. C++ realiza todo el
 procesamiento de vocabulario y conteo; Python descarga los textos y genera el PDF.
 Se ejecuta en una sola computadora con un sistema de archivos compartido entre procesos.
 
-## Instalación y ejecución
+## Guía rápida: libros y procesos se eligen por separado
 
-Requisitos: compilador C++17, una implementación MPI (por ejemplo Open MPI) con
-`mpic++` y `mpirun` disponibles en PATH, Python 3.9 o posterior, ReportLab e Internet.
-No hay rutas de MPI específicas codificadas. Ejemplos habituales de instalación:
+**No necesitas modificar el código C++ para agregar libros ni para cambiar los procesos.**
 
-- macOS con Homebrew: `brew install open-mpi python`.
-- Ubuntu/Debian: `sudo apt install build-essential openmpi-bin libopenmpi-dev python3 python3-venv`.
-- Windows: usar WSL con Ubuntu y los comandos anteriores dentro de WSL.
+| Qué quieres cambiar | Dónde se cambia | Ejemplo |
+|---|---|---|
+| Cantidad de libros (k) | Agrega o quita líneas en `urls.txt` | 8 entradas = 8 libros |
+| Cantidad de procesos (q) | Número después de `./run.sh` | `./run.sh 4` = 4 procesos |
 
-Desde la carpeta del proyecto:
+Por ejemplo: **para analizar 8 libros con 3 procesos**, deja 8 entradas en
+`urls.txt` y ejecuta `./run.sh 3`. No se escribe el número de libros en el comando.
+`./run.sh 8 3` es incorrecto: el script recibe un solo número, el de procesos.
+
+## 1. Preparar y ejecutar el proyecto por primera vez
+
+Todos los comandos se escriben en una **terminal**. En Windows, usa una terminal
+de Ubuntu dentro de WSL; estos comandos no son para PowerShell ni CMD.
+Se necesita Internet para descargar los libros en cada ejecución.
+
+### A. Instalar las herramientas
+
+Se requiere un compilador C++17, MPI (`mpic++` y `mpirun`), Python 3.9 o posterior
+y Git si vas a clonar el repositorio. Usa solo el bloque de tu sistema:
+
+**macOS, si ya tienes Homebrew instalado:**
+
+```bash
+brew install open-mpi python git
+```
+
+**Ubuntu/Debian o Ubuntu dentro de WSL:**
+
+```bash
+sudo apt update
+sudo apt install build-essential openmpi-bin libopenmpi-dev python3 python3-venv git
+```
+
+Comprueba que los comandos estén disponibles:
+
+```bash
+mpic++ --version
+mpirun --version
+python3 --version
+```
+
+### B. Entrar a la carpeta correcta
+
+**Si ya tienes la carpeta que se creó en este Mac**, entra directamente a ella:
+
+```bash
+cd ~/Desktop/proyecto_bolsa_palabras_mpi
+```
+
+**Si vas a descargar el proyecto en otra computadora**, ejecuta:
+
+```bash
+git clone https://github.com/victormbr-creator/LectorDeLibrosParalelo.git
+cd LectorDeLibrosParalelo
+```
+
+Son dos alternativas: elige una. Desde ahora, ejecuta los comandos dentro de la
+carpeta que contiene `run.sh`, `urls.txt` y `README.md`.
+
+### C. Preparar Python una sola vez
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install -r requirements.txt
 chmod +x run.sh
+```
+
+El entorno `.venv` guarda las dependencias de este proyecto. `requirements.txt`
+instala ReportLab, que genera el PDF. Cada vez que abras una terminal nueva,
+vuelve a entrar a la carpeta y ejecuta `source .venv/bin/activate`.
+No necesitas crear el entorno ni instalar ReportLab otra vez.
+
+### D. Ejecutar con los seis libros incluidos
+
+```bash
 ./run.sh 4
 ```
 
-`4` es **q**, el número de procesos. El script compila, ejecuta
-`mpirun -np 4 ./bolsa_palabras` y genera el PDF. Sin argumento usa 4.
-Se puede ejecutar con `./run.sh 1`, `./run.sh 2` o `./run.sh 6`.
-Cada ejecución vuelve a descargar una vez cada URL desde el proceso 0 y reemplaza
-los resultados anteriores. No ejecutar dos instancias simultáneas en esta carpeta.
-Si el equipo no ofrece suficientes slots MPI, usar menos procesos. Para demostrar
-q > k se puede usar `mpirun --oversubscribe -np 8 ./bolsa_palabras` con Open MPI;
-la sobresuscripción puede perjudicar los tiempos y no se activa por defecto.
+Este comando hace todo lo siguiente:
 
-También se puede ejecutar manualmente, siempre desde la raíz del proyecto:
+1. Compila `src/main.cpp` y crea el ejecutable `bolsa_palabras`.
+2. Inicia **4 procesos MPI**. El proceso 0 descarga los libros de `urls.txt` a `data/`.
+3. Ejecuta el conteo serial y luego el paralelo; compara ambas matrices.
+4. Imprime los tiempos, el speedup y si las matrices coinciden.
+5. Guarda el CSV, el resumen y el PDF en `resultados/`.
+
+Abre `resultados/reporte_resultados.pdf` para ver los resultados. La matriz
+completa está en `resultados/matriz_bolsa_palabras.csv`; el PDF solo muestra
+hasta 10 libros y 10 palabras.
+
+**Cada ejecución vuelve a descargar los libros y reemplaza los resultados
+anteriores.** Si quieres conservar una comparación entre distintas cantidades
+de procesos, copia la carpeta `resultados/` con otro nombre antes de ejecutar de
+nuevo. No ejecutes dos instancias simultáneamente en esta carpeta.
+
+## 2. Agregar, reemplazar o quitar libros
+
+La lista de libros es el archivo **`urls.txt`**, en la raíz del proyecto.
+Cada línea no vacía representa un libro; no hay encabezado ni número máximo fijado en seis.
+
+### Agregar un libro paso a paso
+
+1. Consigue una URL **directa de texto plano** de un libro de dominio público,
+   preferentemente en inglés. Usa una fuente individual, sin depender de Gutenberg.
+   Abre el enlace y verifica que contiene el texto de la obra; un enlace a una
+   ficha del libro, un PDF o un EPUB no sirve para este programa.
+2. Abre `urls.txt` en un editor de texto, como VS Code.
+3. Agrega una línea al final: escribe el título, pulsa **Tab** y pega la URL.
+   El editor debe insertar un tabulador real, no varios espacios.
+4. Guarda el archivo.
+5. Vuelve a ejecutar, por ejemplo, `./run.sh 4`.
+
+El formato es `titulo<TAB>url`: **no escribas literalmente `<TAB>`**.
+Esta es una entrada real que ya viene incluida, como ejemplo del formato:
+
+```text
+Pride and Prejudice	https://archive.org/download/prideprejudiceno00austuoft/prideprejudiceno00austuoft_djvu.txt
+```
+
+Para agregar una obra distinta, usa su propio título y su propia URL. Copiar
+otra vez esta misma entrada crea otra fila del mismo libro; no agrega una obra nueva.
+Con las seis entradas originales más una nueva, el programa analizará **7 libros**.
+
+### Si no sabes insertar el tabulador
+
+Desde la carpeta del proyecto, puedes ejecutar este comando. Te pedirá el título
+y la URL, e insertará el tabulador automáticamente al final de `urls.txt`:
 
 ```bash
+python3 -c 'from pathlib import Path; p=Path("urls.txt"); titulo=input("Título del nuevo libro: ").strip(); url=input("URL directa del texto: ").strip(); assert titulo and url and "\t" not in titulo and "\t" not in url, "Título y URL son obligatorios y no deben contener tabs"; contenido=p.read_text(encoding="utf-8"); p.write_text(contenido.rstrip("\n") + "\n" + titulo + "\t" + url + "\n", encoding="utf-8")'
+```
+
+Este comando **solo agrega la entrada**; la descarga y la comprobación de la URL
+ocurren al ejecutar `./run.sh 4` después. Si te equivocas, corrige o elimina la
+línea en `urls.txt` antes de ejecutar.
+
+### Reemplazar o quitar libros
+
+- Para reemplazar uno, cambia su título y URL en la misma línea.
+- Para quitar uno, elimina su línea completa.
+- Para usar solo dos libros, deja solo dos entradas. Puedes seguir usando `./run.sh 4`,
+  aunque en ese caso dos procesos quedarán sin libros que contar.
+
+**No copies los libros manualmente a `data/` para agregarlos:** el programa toma
+la lista de `urls.txt`, crea sus archivos y los vuelve a descargar en cada ejecución.
+No necesitas modificar `main.cpp` ni indicar k en ningún otro lugar.
+
+Los títulos pueden tener comas y comillas, pero no tabs ni saltos de línea.
+Se admiten textos UTF-8 y, como alternativa, Windows-1252. El descargador rechaza
+errores HTTP, HTML y algunos formatos binarios. Si falla un libro, cancela la
+ejecución y muestra su título y URL: corrige esa entrada o elimínala y vuelve a
+intentar. La validación no puede certificar que cualquier texto corresponda al
+título indicado; por eso debes revisar el contenido al elegir una fuente nueva.
+
+## 3. Elegir cuántos procesos usar
+
+Cambia únicamente el número después de `./run.sh`:
+
+| Comando | Procesos MPI | Libros que se analizan |
+|---|---:|---|
+| `./run.sh 1` | 1 | Todos los de `urls.txt` |
+| `./run.sh 2` | 2 | Todos los de `urls.txt` |
+| `./run.sh 4` | 4 | Todos los de `urls.txt` |
+| `./run.sh 6` | 6 | Todos los de `urls.txt` |
+| `./run.sh` | 4 por defecto | Todos los de `urls.txt` |
+
+Elige **uno** de estos comandos para cada ejecución. El número debe ser un entero
+positivo. Incluso con `./run.sh 1` se ejecutan ambas versiones: la serial y la
+versión MPI con un solo proceso.
+
+Un proceso es una instancia del programa que participa en el trabajo MPI. No
+necesitas varias computadoras. El proceso 0 también cuenta libros en la fase paralela;
+no es un proceso extra que debas sumar al número solicitado.
+
+Con 6 libros y `./run.sh 4`, el reparto es:
+
+| Proceso | Libros asignados (según su posición en `urls.txt`) |
+|---|---|
+| 0 | 1.º y 5.º |
+| 1 | 2.º y 6.º |
+| 2 | 3.º |
+| 3 | 4.º |
+
+La cantidad de procesos no tiene que coincidir con la de libros. Si pides más
+procesos que libros, algunos no contarán ninguno. Más procesos no garantizan menor
+tiempo: depende del equipo, del tamaño de los libros y del costo de comunicación.
+
+Si MPI muestra un error de **slots insuficientes**, prueba con un número menor,
+por ejemplo `./run.sh 2`. Para una demostración con Open MPI que permita más
+procesos que los recursos asignados, consulta la ejecución manual de abajo.
+
+## 4. Dónde modificar el código y cómo ejecutarlo manualmente
+
+Para cambiar la lógica del programa, edita `src/main.cpp`:
+
+- `siguientePalabra(...)`: define cómo se extrae y normaliza cada palabra.
+- `prepararVocabulario(...)`: construye las columnas en orden alfabético.
+- `contarSerial(...)`: cuenta todos los libros desde el proceso 0.
+- `contarParaleloMPI(...)`: reparte los libros y reúne las matrices con `MPI_Reduce`.
+- `main(...)`: coordina la descarga, los cronómetros y la comparación.
+
+Después de guardar tus cambios, ejecuta `./run.sh 4`: el script **vuelve a compilar**
+antes de ejecutar, por lo que no tienes que compilar aparte.
+
+Si quieres mostrar cada paso por separado en clase, con el entorno Python activado
+y desde la carpeta del proyecto:
+
+```bash
+# 1. Compilar el programa C++.
 mpic++ -std=c++17 -O2 -Wall -Wextra -pedantic src/main.cpp -o bolsa_palabras
-mpirun -np 4 ./bolsa_palabras
+
+# 2. Ejecutar con 3 procesos. Cambia el 3 para elegir otra cantidad.
+mpirun -np 3 ./bolsa_palabras
+
+# 3. Generar el PDF, solo si la ejecución anterior terminó correctamente.
 python3 scripts/generar_reporte.py
 ```
 
-El ejecutable MPI invoca el descargador: **no hace falta descargar por separado**.
-Para seleccionar otro intérprete: `PYTHON=/ruta/a/python3 ./run.sh 4`.
-Ese intérprete debe tener ReportLab instalado. `run.sh` comprueba la dependencia
-antes de empezar; si falta, muestra cómo instalarla.
+`-np 3` significa «iniciar 3 procesos». `mpirun -np 3 ./bolsa_palabras` incluye
+la descarga, ambos conteos y los CSV; el último comando agrega el PDF.
+El ejecutable invoca el descargador: no hace falta descargar por separado.
+
+Opcionalmente, para demostrar 8 procesos con Open MPI aunque no haya suficientes
+slots, después de compilar:
+
+```bash
+mpirun --oversubscribe -np 8 ./bolsa_palabras
+python3 scripts/generar_reporte.py
+```
+
+La sobresuscripción puede empeorar los tiempos; `run.sh` no la activa por defecto.
+Para elegir otro intérprete Python puedes usar
+`PYTHON=/ruta/a/python3 ./run.sh 4`; ese intérprete debe tener ReportLab instalado.
 
 ## Archivos
 
@@ -60,23 +257,6 @@ antes de empezar; si falta, muestra cómo instalarla.
 - `resultados/reporte_resultados.pdf`: métricas, muestra de hasta 10 x 10 y fuentes.
 - `FUENTES.md`: fuentes y verificación de las seis obras de ejemplo.
 - `VERIFICACION.md`: comprobaciones realizadas durante la entrega.
-
-## Cómo cambiar los libros
-
-Editar `urls.txt` con una entrada por línea: `titulo<TAB>url`. Debe ser un tabulador
-real, no espacios ni los caracteres literales `\\t`. No hay encabezado; se ignoran
-líneas vacías. El número de entradas es k y no está limitado a seis.
-Las URLs deben responder con texto plano HTTP(S). El título puede contener comas
-y comillas (se escapan en CSV), pero no tabuladores ni saltos de línea.
-Se admiten UTF-8 y, como alternativa, Windows-1252; se guardan los textos en UTF-8.
-
-El descargador detecta errores HTTP, HTML, respuestas vacías/sin letras y algunos
-formatos binarios. No puede reconocer automáticamente si cualquier URL nueva es
-realmente el libro anunciado: al cambiar fuentes, verificar también su contenido.
-Una URL repetida se descarga una sola vez y puede representar dos filas. No hay
-reintentos ocultos ni dependencia del catálogo, API o servidor de Gutenberg.
-Un error de descarga detiene MPI con `MPI_Abort`, sin presentar resultados antiguos
-como actuales. Los archivos de texto que ya existan no se usan como caché.
 
 ## Algoritmo y explicación para clase
 
