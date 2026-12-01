@@ -82,22 +82,76 @@ Matriz contarSerial(const std::vector<Libro>& libros, const Vocabulario& vocabul
     return matriz;
 }
 
-// VERSIÓN PARALELA: todos los procesos llaman a esta función.
+// ==================== VERSIÓN PARALELA CON MPI ====================
+// IDEA CENTRAL: mpirun inicia q procesos que ejecutan este mismo programa.
+// Cada proceso tiene su propia memoria: su variable "local" NO es compartida
+// con los demás. El trabajo avanza concurrentemente entre procesos; dentro
+// de cada proceso, los libros asignados se cuentan uno después de otro.
+//
+// Parámetros que recibe CADA proceso:
+// - libros: vector con los k libros completos, en el orden de urls.txt.
+// - vocabulario: mapa palabra -> columna; tiene las mismas columnas en todos.
+// - rango: identificador de ESTE proceso (r), entre 0 y q-1.
+// - procesos: cantidad TOTAL de procesos (q), indicada con mpirun -np q.
+// "const ...&" permite consultar libros y vocabulario sin copiarlos al llamar
+// a la función y sin modificarlos. Es una referencia dentro del propio proceso;
+// NO convierte estos objetos en memoria compartida entre procesos MPI.
+// La función devuelve una Matriz: completa en el proceso 0, vacía en los otros.
 Matriz contarParaleloMPI(const std::vector<Libro>& libros, const Vocabulario& vocabulario,
                         int rango, int procesos) {
+    // k filas por V columnas = k*V celdas. size_t es el tipo de los tamaños
+    // e índices de los vectores. Por ejemplo: 6 libros * 100 palabras = 600 celdas.
     std::size_t celdas = libros.size() * vocabulario.size();
+
+    // TODOS los procesos reservan una matriz del tamaño completo, llena de ceros.
+    // Matriz es vector<Conteo>; Conteo es unsigned long long (frecuencia entera).
+    // Aunque sea un vector, representa una tabla: posición = fila * V + columna.
+    // Cada proceso cambiará únicamente las filas de los libros que le correspondan.
     Matriz local(celdas, 0);
+
+    // "global" existe en cada proceso, pero inicialmente es un vector vacío.
+    // El nombre no significa que la variable se comparta: será el resultado reunido.
     Matriz global;
+
+    // Solo el proceso 0 reserva espacio para RECIBIR la matriz completa.
+    // El proceso 0 es la raíz de la reducción y también cuenta sus propios libros.
     if (rango == 0) global.resize(celdas, 0);
-    // Reparto cíclico: r, r+q, r+2q... No se divide el texto de un libro.
-    // Si q > k, algunos procesos no cuentan libros, pero participan en Reduce.
+
+    // AQUÍ SE REPARTE EL CONTEO: cada proceso ejecuta este bucle con SU rango.
+    // - fila = rango: el primer libro asignado es el que tiene índice r.
+    // - fila < libros.size(): continuar mientras el índice corresponda a un libro.
+    // - fila += procesos: avanzar q posiciones, no una, para no repetir el trabajo.
+    // Ejemplo k=6, q=4 (índices desde 0):
+    //   rango 0 -> libros 0 y 4; rango 1 -> 1 y 5; rango 2 -> 2; rango 3 -> 3.
+    // El "for" no crea procesos: ya los inició mpirun. Lo paralelo es que varios
+    // procesos cuentan sus libros concurrentemente. Cada libro tiene un solo dueño.
+    // Si rango >= k, no se entra al bucle y toda la matriz local permanece en cero.
     for (std::size_t fila = rango; fila < libros.size(); fila += procesos)
+        // libros[fila]: texto a analizar; fila: renglón donde guardar los conteos;
+        // vocabulario: permite buscar la columna de cada palabra;
+        // local: matriz de ESTE proceso, que contarLibro recibe por referencia.
+        // contarLibro recorre las palabras y aumenta local[fila * V + columna].
+        // Es la única instrucción del bucle, por eso no necesita llaves.
         contarLibro(libros[fila], fila, vocabulario, local);
-    // Las filas no asignadas permanecen en CERO. Cada fila tiene un solo dueño.
-    // Por eso SUM de las matrices locales reconstruye los conteos globales
-    // sin duplicar palabras. El resultado completo solo se recibe en el rango 0.
-    MPI_Reduce(local.data(), rango == 0 ? global.data() : nullptr,
-               static_cast<int>(celdas), MPI_UNSIGNED_LONG_LONG, MPI_SUM, 0, MPI_COMM_WORLD);
+
+    // AQUÍ SE REÚNEN LOS RESULTADOS: todos los procesos deben llamar a Reduce,
+    // incluso los que no recibieron libros. Es una operación colectiva.
+    // Se suma cada posición del vector con la misma posición de los otros vectores.
+    // Ejemplo: si la frecuencia de "cat" en el libro 2 la calculó el rango 2,
+    // esa celda puede contener 0, 0, 7, 0 entre cuatro procesos; la suma da 7.
+    // Las filas no asignadas siguen en cero, por eso NO se multiplican los conteos.
+    MPI_Reduce(
+        local.data(),                         // Envío: dirección del primer conteo local.
+        rango == 0 ? global.data() : nullptr, // Recepción: buffer solo en 0; se ignora en los demás.
+        static_cast<int>(celdas),             // Cantidad de elementos, NO de bytes. main comprueba INT_MAX.
+        MPI_UNSIGNED_LONG_LONG,              // Tipo MPI que corresponde al tipo C++ Conteo.
+        MPI_SUM,                             // Operación: sumar las frecuencias celda por celda.
+        0,                                   // Raíz: rango que recibe el resultado (proceso 0).
+        MPI_COMM_WORLD                       // Comunicador: grupo de todos los procesos de esta ejecución.
+    );
+
+    // Reduce entrega el resultado solo a la raíz; no lo difunde a todos.
+    // Por eso main compara y guarda esta matriz únicamente cuando rango == 0.
     return global;
 }
 
@@ -150,11 +204,21 @@ void guardar(const std::vector<Libro>& libros, const Vocabulario& vocabulario,
 }
 
 int main(int argc, char** argv) {
+    // TODOS los procesos entran a main. MPI_Init prepara MPI en cada uno.
+    // argc y argv son los argumentos del programa; & pasa sus direcciones a MPI.
     MPI_Init(&argc, &argv);
+
+    // Variables privadas de cada proceso, cuyos valores se consultan a MPI abajo.
+    // rango identifica quién soy; procesos indica cuántos somos en total.
     int rango = 0, procesos = 0;
+    // MPI_COMM_WORLD agrupa todos los procesos. &rango permite que MPI escriba
+    // el identificador de este proceso: con -np 4, los rangos son 0, 1, 2 y 3.
     MPI_Comm_rank(MPI_COMM_WORLD, &rango);
+    // &procesos recibe q. Con -np 4, esta variable vale 4 en TODOS los rangos.
     MPI_Comm_size(MPI_COMM_WORLD, &procesos);
     try {
+        // SOLO EL PROCESO 0 descarga y prepara la salida. Los demás saltan
+        // este bloque para no descargar varias veces ni escribir los mismos archivos.
         if (rango == 0) {
             std::filesystem::create_directories("resultados");
             // Eliminar solo productos anteriores para no confundirlos con esta ejecución.
@@ -164,30 +228,55 @@ int main(int argc, char** argv) {
             std::string comando = citarShell(python ? python : "python3") + " scripts/descargar_libros.py";
             if (std::system(comando.c_str()) != 0) throw std::runtime_error("Falló la descarga; ejecución cancelada.");
         }
-        // Nadie lee los archivos hasta que el proceso 0 haya terminado la descarga.
+        // TODOS llegan a esta barrera: quien llega antes espera a los demás.
+        // Así nadie lee antes de que 0 termine de descargar. La barrera sincroniza;
+        // no transmite los textos. Los archivos son accesibles desde la misma PC.
         MPI_Barrier(MPI_COMM_WORLD);
+        // Cada proceso carga su propia copia de los textos desde los archivos.
         auto libros = leerLibros();
+        // Cada proceso prepara el mismo mapa alfabético. Es trabajo redundante
+        // previo a la medición; no es el conteo distribuido que queremos comparar.
         auto vocabulario = prepararVocabulario(libros);
         if (vocabulario.empty()) throw std::runtime_error("Vocabulario vacío");
         // MPI_Reduce básico usa un count de tipo int. Rechazar tamaños fuera de rango.
         if (libros.size() > static_cast<std::size_t>(INT_MAX) / vocabulario.size())
             throw std::runtime_error("Matriz demasiado grande para MPI_Reduce con count int");
+        // La referencia serial solo se llena en 0; en los demás queda vacía.
         Matriz serial;
         double tiempoSerial = 0;
+        // SECCIÓN SERIAL: solo 0 recorre TODOS los libros. Los otros procesos
+        // omiten este bloque y esperan en la barrera que aparece a continuación.
         if (rango == 0) {
             auto inicio = std::chrono::steady_clock::now();
             serial = contarSerial(libros, vocabulario);
             tiempoSerial = std::chrono::duration<double>(std::chrono::steady_clock::now() - inicio).count();
         }
-        // Sincronización previa: ningún rango inicia MPI mientras 0 cuenta en serial.
-        // Los textos y el vocabulario ya están en memoria, fuera de ambos cronómetros.
+        // INICIO DE LA MEDICIÓN PARALELA: todos deben haber terminado la
+        // preparación y 0 debe haber acabado el serial antes de continuar.
+        // La barrera no garantiza que salgan en el mismo instante exacto.
         MPI_Barrier(MPI_COMM_WORLD);
+
+        // MPI_Wtime devuelve segundos de un reloj local. Cada proceso guarda
+        // su propio inicio. Esta barrera previa queda fuera del tiempo medido.
         double inicio = MPI_Wtime();
+
+        // TODOS llaman a la función, cada uno con su rango distinto y el mismo q.
+        // Aquí se inicializan matrices, se cuenta el subconjunto asignado y se reduce.
+        // "auto" deduce el tipo Matriz: llena en 0, vacía en los otros procesos.
         auto paralelo = contarParaleloMPI(libros, vocabulario, rango, procesos);
-        // La barrera final hace que el tiempo en 0 abarque la terminación de todos,
-        // incluyendo el conteo, MPI_Reduce y esta sincronización final.
+
+        // TODOS esperan hasta que los demás hayan regresado de la función.
+        // Reduce no sustituye una barrera general. Esta barrera final sí forma
+        // parte del tiempo medido, junto con el conteo y la reducción.
         MPI_Barrier(MPI_COMM_WORLD);
+
+        // Restar dos lecturas del MISMO reloj da una duración en segundos.
+        // No restamos relojes de procesos distintos ni sumamos sus duraciones.
+        // Se informa la duración del proceso 0, que incluye la espera final.
         double tiempoParalelo = MPI_Wtime() - inicio;
+
+        // FIN DEL CONTEO PARALELO. Solo 0 tiene ambas matrices completas y
+        // realiza la verificación y la escritura, ya fuera de los cronómetros.
         if (rango == 0) {
             bool iguales = serial.size() == paralelo.size();
             // Comparación explícita CELDA POR CELDA, fuera de los cronómetros.
@@ -200,11 +289,15 @@ int main(int argc, char** argv) {
             }
             guardar(libros, vocabulario, paralelo, procesos, tiempoSerial, tiempoParalelo, iguales);
         }
+        // TODOS los procesos finalizan MPI, no solo la raíz. A partir de aquí
+        // el programa no debe realizar más comunicaciones MPI.
         MPI_Finalize();
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "ERROR en proceso " << rango << ": " << e.what() << '\n';
-        // Evita dejar otros rangos bloqueados en una operación colectiva tras un fallo.
+        // Si un proceso falla, terminar solo ese proceso podría dejar a otros
+        // esperando en Barrier o Reduce. Abort solicita terminar el grupo completo;
+        // 1 es el código de error. Es la salida de emergencia, no la salida normal.
         MPI_Abort(MPI_COMM_WORLD, 1);
         return 1;
     }
