@@ -15,6 +15,6 @@ done
   exit 1
 }
 mpic++ -std=c++17 -O2 -Wall -Wextra -pedantic src/main.cpp -o bolsa_palabras
-# main.cpp hace la descarga UNA vez desde el rango 0 al comenzar.
+# main.cpp registra los TXT de data/ desde el rango 0 al comenzar.
 mpirun -np "$q" ./bolsa_palabras
 "$PYTHON" scripts/generar_reporte.py

@@ -2,7 +2,7 @@
 
 Proyecto final sencillo de **Cómputo Paralelo y en la Nube**. Cada fila es un libro,
 cada columna una palabra y cada celda su frecuencia entera. C++ realiza todo el
-procesamiento de vocabulario y conteo; Python descarga los textos y genera el PDF.
+procesamiento de vocabulario y conteo; Python registra los archivos TXT locales y genera el PDF.
 Se ejecuta en una sola computadora con un sistema de archivos compartido entre procesos.
 
 ## Guía rápida: libros y procesos se eligen por separado
@@ -11,18 +11,19 @@ Se ejecuta en una sola computadora con un sistema de archivos compartido entre p
 
 | Qué quieres cambiar | Dónde se cambia | Ejemplo |
 |---|---|---|
-| Cantidad de libros (k) | Agrega o quita líneas en `urls.txt` | 8 entradas = 8 libros |
+| Cantidad de libros (k) | Agrega o quita archivos `.txt` en `data/` | 8 archivos = 8 libros |
 | Cantidad de procesos (q) | Número después de `./run.sh` | `./run.sh 4` = 4 procesos |
 
-Por ejemplo: **para analizar 8 libros con 3 procesos**, deja 8 entradas en
-`urls.txt` y ejecuta `./run.sh 3`. No se escribe el número de libros en el comando.
+Por ejemplo: **para analizar 8 libros con 3 procesos**, coloca 8 archivos `.txt` en
+`data/` y ejecuta `./run.sh 3`. No se escribe el número de libros en el comando.
 `./run.sh 8 3` es incorrecto: el script recibe un solo número, el de procesos.
 
 ## 1. Preparar y ejecutar el proyecto por primera vez
 
 Todos los comandos se escriben en una **terminal**. En Windows, usa una terminal
 de Ubuntu dentro de WSL; estos comandos no son para PowerShell ni CMD.
-Se necesita Internet para descargar los libros en cada ejecución.
+La ejecución usa archivos locales y no necesita Internet. La instalación inicial
+de herramientas y dependencias sí puede necesitar conexión.
 
 ### A. Instalar las herramientas
 
@@ -66,7 +67,7 @@ cd LectorDeLibrosParalelo
 ```
 
 Son dos alternativas: elige una. Desde ahora, ejecuta los comandos dentro de la
-carpeta que contiene `run.sh`, `urls.txt` y `README.md`.
+carpeta que contiene `run.sh`, `src/` y `README.md`.
 
 ### C. Preparar Python una sola vez
 
@@ -82,7 +83,11 @@ instala ReportLab, que genera el PDF. Cada vez que abras una terminal nueva,
 vuelve a entrar a la carpeta y ejecuta `source .venv/bin/activate`.
 No necesitas crear el entorno ni instalar ReportLab otra vez.
 
-### D. Ejecutar con los seis libros incluidos
+### D. Colocar los libros y ejecutar
+
+Crea `data/` si no existe (`mkdir -p data`) y copia allí tus libros en formato
+`.txt`. Si ya hay archivos de ejecuciones anteriores, también se incluirán; mueve
+fuera de esa carpeta los que no quieras analizar. Después ejecuta:
 
 ```bash
 ./run.sh 4
@@ -91,7 +96,7 @@ No necesitas crear el entorno ni instalar ReportLab otra vez.
 Este comando hace todo lo siguiente:
 
 1. Compila `src/main.cpp` y crea el ejecutable `bolsa_palabras`.
-2. Inicia **4 procesos MPI**. El proceso 0 descarga los libros de `urls.txt` a `data/`.
+2. Inicia **4 procesos MPI**. El proceso 0 registra los archivos `.txt` de `data/`.
 3. Ejecuta el conteo serial y luego el paralelo; compara ambas matrices.
 4. Imprime los tiempos, el speedup y si las matrices coinciden.
 5. Guarda el CSV, el resumen y el PDF en `resultados/`.
@@ -100,69 +105,46 @@ Abre `resultados/reporte_resultados.pdf` para ver los resultados. La matriz
 completa está en `resultados/matriz_bolsa_palabras.csv`; el PDF solo muestra
 hasta 10 libros y 10 palabras.
 
-**Cada ejecución vuelve a descargar los libros y reemplaza los resultados
-anteriores.** Si quieres conservar una comparación entre distintas cantidades
+**Cada ejecución vuelve a leer los TXT locales y reemplaza los resultados
+anteriores. Los archivos de los libros no se modifican.** Si quieres conservar una comparación entre distintas cantidades
 de procesos, copia la carpeta `resultados/` con otro nombre antes de ejecutar de
 nuevo. No ejecutes dos instancias simultáneamente en esta carpeta.
 
 ## 2. Agregar, reemplazar o quitar libros
 
-La lista de libros es el archivo **`urls.txt`**, en la raíz del proyecto.
-Cada línea no vacía representa un libro; no hay encabezado ni número máximo fijado en seis.
+La entrada es la carpeta **`data/`**. Cada archivo `.txt` representa un libro.
+No necesitas editar `urls.txt` ni modificar C++.
 
-### Agregar un libro paso a paso
+1. Crea la carpeta con `mkdir -p data` si todavía no existe.
+2. Copia tus libros de texto plano dentro de ella, por ejemplo:
 
-1. Consigue una URL **directa de texto plano** de un libro de dominio público,
-   preferentemente en inglés. Usa una fuente individual, sin depender de Gutenberg.
-   Abre el enlace y verifica que contiene el texto de la obra; un enlace a una
-   ficha del libro, un PDF o un EPUB no sirve para este programa.
-2. Abre `urls.txt` en un editor de texto, como VS Code.
-3. Agrega una línea al final: escribe el título, pulsa **Tab** y pega la URL.
-   El editor debe insertar un tabulador real, no varios espacios.
-4. Guarda el archivo.
-5. Vuelve a ejecutar, por ejemplo, `./run.sh 4`.
+   ```text
+   data/
+     Jane Eyre.txt
+     Moby Dick.txt
+     Otro libro.txt
+   ```
 
-El formato es `titulo<TAB>url`: **no escribas literalmente `<TAB>`**.
-Esta es una entrada real que ya viene incluida, como ejemplo del formato:
+3. Ejecuta `./run.sh 4` para analizar esos tres archivos con cuatro procesos.
 
-```text
-Pride and Prejudice	https://archive.org/download/prideprejudiceno00austuoft/prideprejudiceno00austuoft_djvu.txt
-```
+Para agregar un libro, copia otro `.txt`; para quitarlo del análisis, muévelo fuera
+de `data/`; para reemplazarlo, reemplaza ese archivo. No se recorren subcarpetas.
+Se aceptan extensiones `.txt` y `.TXT`. No basta cambiar la extensión de un PDF,
+Word o HTML: debes exportarlo como texto plano, preferentemente **UTF-8**.
+No se admite UTF-16. La tokenización continúa usando únicamente letras ASCII.
 
-Para agregar una obra distinta, usa su propio título y su propia URL. Copiar
-otra vez esta misma entrada crea otra fila del mismo libro; no agrega una obra nueva.
-Con las seis entradas originales más una nueva, el programa analizará **7 libros**.
+Los archivos se ordenan alfabéticamente por nombre (con distinción de mayúsculas).
+El título de cada fila será el nombre sin extensión: `Jane Eyre.txt` aparece como
+`Jane Eyre`. Los nombres admiten espacios, comas y comillas, pero no tabuladores
+ni saltos de línea. No cambies los archivos mientras el programa esté ejecutándose.
 
-### Si no sabes insertar el tabulador
+Si la carpeta no contiene TXT, o alguno es binario, HTML o no contiene letras
+ASCII, el programa muestra un error. `manifest.tsv` y `fuentes.json` son archivos
+auxiliares generados automáticamente; no se cuentan como libros.
 
-Desde la carpeta del proyecto, puedes ejecutar este comando. Te pedirá el título
-y la URL, e insertará el tabulador automáticamente al final de `urls.txt`:
-
-```bash
-python3 -c 'from pathlib import Path; p=Path("urls.txt"); titulo=input("Título del nuevo libro: ").strip(); url=input("URL directa del texto: ").strip(); assert titulo and url and "\t" not in titulo and "\t" not in url, "Título y URL son obligatorios y no deben contener tabs"; contenido=p.read_text(encoding="utf-8"); p.write_text(contenido.rstrip("\n") + "\n" + titulo + "\t" + url + "\n", encoding="utf-8")'
-```
-
-Este comando **solo agrega la entrada**; la descarga y la comprobación de la URL
-ocurren al ejecutar `./run.sh 4` después. Si te equivocas, corrige o elimina la
-línea en `urls.txt` antes de ejecutar.
-
-### Reemplazar o quitar libros
-
-- Para reemplazar uno, cambia su título y URL en la misma línea.
-- Para quitar uno, elimina su línea completa.
-- Para usar solo dos libros, deja solo dos entradas. Puedes seguir usando `./run.sh 4`,
-  aunque en ese caso dos procesos quedarán sin libros que contar.
-
-**No copies los libros manualmente a `data/` para agregarlos:** el programa toma
-la lista de `urls.txt`, crea sus archivos y los vuelve a descargar en cada ejecución.
-No necesitas modificar `main.cpp` ni indicar k en ningún otro lugar.
-
-Los títulos pueden tener comas y comillas, pero no tabs ni saltos de línea.
-Se admiten textos UTF-8 y, como alternativa, Windows-1252. El descargador rechaza
-errores HTTP, HTML y algunos formatos binarios. Si falla un libro, cancela la
-ejecución y muestra su título y URL: corrige esa entrada o elimínala y vuelve a
-intentar. La validación no puede certificar que cualquier texto corresponda al
-título indicado; por eso debes revisar el contenido al elegir una fuente nueva.
+Los TXT descargados en versiones anteriores también se leen si siguen en `data/`.
+No se borran ni se renombran automáticamente. `urls.txt` y el antiguo descargador
+se conservan como referencia, pero **ya no se usan en el flujo de ejecución**.
 
 ## 3. Elegir cuántos procesos usar
 
@@ -170,11 +152,11 @@ Cambia únicamente el número después de `./run.sh`:
 
 | Comando | Procesos MPI | Libros que se analizan |
 |---|---:|---|
-| `./run.sh 1` | 1 | Todos los de `urls.txt` |
-| `./run.sh 2` | 2 | Todos los de `urls.txt` |
-| `./run.sh 4` | 4 | Todos los de `urls.txt` |
-| `./run.sh 6` | 6 | Todos los de `urls.txt` |
-| `./run.sh` | 4 por defecto | Todos los de `urls.txt` |
+| `./run.sh 1` | 1 | Todos los TXT de `data/` |
+| `./run.sh 2` | 2 | Todos los TXT de `data/` |
+| `./run.sh 4` | 4 | Todos los TXT de `data/` |
+| `./run.sh 6` | 6 | Todos los TXT de `data/` |
+| `./run.sh` | 4 por defecto | Todos los TXT de `data/` |
 
 Elige **uno** de estos comandos para cada ejecución. El número debe ser un entero
 positivo. Incluso con `./run.sh 1` se ejecutan ambas versiones: la serial y la
@@ -186,7 +168,7 @@ no es un proceso extra que debas sumar al número solicitado.
 
 Con 6 libros y `./run.sh 4`, el reparto es:
 
-| Proceso | Libros asignados (según su posición en `urls.txt`) |
+| Proceso | Libros asignados (según el orden alfabético de los archivos) |
 |---|---|
 | 0 | 1.º y 5.º |
 | 1 | 2.º y 6.º |
@@ -209,7 +191,7 @@ Para cambiar la lógica del programa, edita `src/main.cpp`:
 - `prepararVocabulario(...)`: construye las columnas en orden alfabético.
 - `contarSerial(...)`: cuenta todos los libros desde el proceso 0.
 - `contarParaleloMPI(...)`: reparte los libros y reúne las matrices con `MPI_Reduce`.
-- `main(...)`: coordina la descarga, los cronómetros y la comparación.
+- `main(...)`: coordina el registro de archivos locales, los cronómetros y la comparación.
 
 Después de guardar tus cambios, ejecuta `./run.sh 4`: el script **vuelve a compilar**
 antes de ejecutar, por lo que no tienes que compilar aparte.
@@ -229,8 +211,8 @@ python3 scripts/generar_reporte.py
 ```
 
 `-np 3` significa «iniciar 3 procesos». `mpirun -np 3 ./bolsa_palabras` incluye
-la descarga, ambos conteos y los CSV; el último comando agrega el PDF.
-El ejecutable invoca el descargador: no hace falta descargar por separado.
+la lectura de los TXT locales, ambos conteos y los CSV; el último comando agrega el PDF.
+El ejecutable registra automáticamente los TXT de `data/` antes del conteo.
 
 Opcionalmente, para demostrar 8 procesos con Open MPI aunque no haya suficientes
 slots, después de compilar:
@@ -247,21 +229,22 @@ Para elegir otro intérprete Python puedes usar
 ## Archivos
 
 - `src/main.cpp`: preparación del vocabulario, funciones serial y MPI, medición y CSV.
-- `urls.txt`: seis títulos y URLs TXT individuales; define k.
-- `scripts/descargar_libros.py`: valida respuestas, guarda `data/libro_0000.txt`, etc.
+- `data/*.txt`: libros locales; su cantidad define k.
+- `scripts/preparar_libros.py`: registra los TXT existentes, sin modificarlos.
+- `urls.txt` y `scripts/descargar_libros.py`: referencias de la versión anterior; no se utilizan.
 - `scripts/generar_reporte.py`: valida dimensiones del CSV y construye el PDF.
 - `data/manifest.tsv`: títulos y rutas locales para C++.
-- `data/fuentes.json`: fecha UTC, URL solicitada/final, HTTP, bytes y SHA-256.
+- `data/fuentes.json`: fecha UTC, título, ruta local, bytes y SHA-256.
 - `resultados/matriz_bolsa_palabras.csv`: matriz **completa**, sin truncar.
 - `resultados/resumen.csv`: k, vocabulario, q, tiempos en segundos, speedup y coincidencia.
 - `resultados/reporte_resultados.pdf`: métricas, muestra de hasta 10 x 10 y fuentes.
-- `FUENTES.md`: fuentes y verificación de las seis obras de ejemplo.
-- `VERIFICACION.md`: comprobaciones realizadas durante la entrega.
+- `FUENTES.md`: referencia histórica de las fuentes de la versión con descargas.
+- `VERIFICACION.md`: comprobaciones históricas de la entrega inicial con descargas.
 
 ## Algoritmo y explicación para clase
 
-1. El proceso 0 descarga todos los libros. Una barrera impide que los demás lean
-   antes de que termine. Cada proceso lee los mismos archivos completos en memoria.
+1. El proceso 0 registra los TXT de data/ en el manifiesto. Una barrera impide
+   que los demás lean el manifiesto antes de que termine. Cada proceso lee los mismos archivos completos en memoria.
 2. Cada proceso recorre los textos para construir el mismo `std::map`. El mapa
    elimina duplicados y ordena alfabéticamente; después se asigna un índice a cada
    palabra. Es preparación redundante deliberada para evitar comunicaciones extra.
@@ -297,8 +280,8 @@ separa palabras: `Hello, HELLO 123 cat-dog` produce `hello=2, cat=1, dog=1`.
 Unicode, lematización ni eliminación de palabras comunes. Esta decisión cumple
 el alcance para libros en inglés y hace el resultado reproducible.
 
-Se conserva íntegro el texto descargado, incluidos prólogos, índices y avisos.
-Los textos de ejemplo provienen de OCR: sus errores también generan palabras y
+Se conserva íntegro el texto de los archivos locales, incluidos prólogos, índices y avisos.
+Los textos de ejemplo de la entrega inicial provienen de OCR: sus errores también generan palabras y
 pueden aparecer en las primeras columnas alfabéticas del PDF. No se corrigen
 silenciosamente ni se sustituyen las primeras columnas por palabras más bonitas.
 
@@ -306,7 +289,7 @@ silenciosamente ni se sustituyen las primeras columnas por palabras más bonitas
 
 Se compara **la fase de conteo de la matriz**, incluyendo recorrer/tokenizar los
 textos en memoria, buscar columnas e inicializar matrices. El paralelo incluye
-además la reducción MPI y una barrera final. No incluye descarga, lectura de
+además la reducción MPI y una barrera final. No incluye registro ni lectura de
 archivos, preparación del vocabulario, verificación, CSV ni PDF. Por tanto, el
 speedup NO representa la aceleración del flujo completo de principio a fin.
 

@@ -52,7 +52,7 @@ def main():
                                  title='Bolsa de palabras: comparación serial y MPI', author='Proyecto Cómputo Paralelo y en la Nube')
     partes = [p('Bolsa de palabras: comparación serial y MPI', 'Title'),
               p('Proyecto final - Cómputo Paralelo y en la Nube'),
-              p('Descarga realizada (UTC): ' + fuentes['fecha_utc']), Spacer(1, 12)]
+              p('Archivos registrados (UTC): ' + fuentes['fecha_utc']), Spacer(1, 12)]
     speedup = resumen['speedup']
     datos = [['Libros', 'Palabras únicas', 'Procesos', 'Serial (s)', 'Paralelo (s)', 'Speedup'],
              [str(k), str(v), resumen['procesos'], f"{float(resumen['tiempo_serial']):.6f}",
@@ -66,7 +66,7 @@ def main():
     partes += [tabla, Spacer(1, 10), p('Matrices serial y paralela coinciden: SÍ (comparación celda por celda en C++).'),
                p('Speedup = tiempo serial / tiempo paralelo. ' + resumen['observacion']),
                p('Se mide una ejecución de cada conteo sobre textos en memoria. Se incluye la inicialización de matrices; '
-                 'en MPI también se incluyen la reducción y la barrera final. Se excluyen descarga, lectura de archivos, '
+                 'en MPI también se incluyen la reducción y la barrera final. Se excluyen registro y lectura de archivos, '
                  'preparación del vocabulario, comparación y escritura de resultados.'), Spacer(1, 12),
                p('Muestra de la matriz: primeras 10 filas y 10 palabras', 'Heading2'),
                p(f'Se muestran {min(10,k)} libros y {min(10,v)} palabras, además del título. '
@@ -80,13 +80,13 @@ def main():
                               ('VALIGN',(0,0),(-1,-1),'MIDDLE'), ('TOPPADDING',(0,0),(-1,-1),7),
                               ('BOTTOMPADDING',(0,0),(-1,-1),7)]))
     partes += [tabla, Spacer(1, 8), p('Una palabra es una secuencia de letras ASCII A-Z o a-z convertida a minúsculas. '
-                                    'Se conserva el texto descargado, incluidos preliminares y posibles errores de OCR.'),
+                                    'Se conserva el texto de los archivos locales, incluidos posibles errores de OCR.'),
                PageBreak(), p('Libros procesados y fuentes', 'Title'),
-               p('URLs individuales de texto plano. Las redirecciones y huellas SHA-256 de esta descarga '
+               p('Archivos TXT locales. Las rutas y huellas SHA-256 de los archivos '
                  'se registran en data/fuentes.json.'), Spacer(1, 10)]
     for i, libro in enumerate(fuentes['libros'], 1):
-        partes += [p(f"{i}. {libro['titulo']}", 'Heading3'), p(libro['url'], 'Fuente'),
-                   p(f"HTTP {libro['estado_http']} | {libro['bytes']:,} bytes | "
+        partes += [p(f"{i}. {libro['titulo']}", 'Heading3'), p(libro['archivo'], 'Fuente'),
+                   p(f"{libro['bytes']:,} bytes | "
                      f"{libro['palabras_ascii']:,} palabras ASCII", 'Fuente'), Spacer(1, 7)]
     def pie(canvas, doc):
         canvas.setFont('Helvetica', 8)

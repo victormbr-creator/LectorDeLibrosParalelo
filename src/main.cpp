@@ -89,7 +89,7 @@ Matriz contarSerial(const std::vector<Libro>& libros, const Vocabulario& vocabul
 // de cada proceso, los libros asignados se cuentan uno después de otro.
 //
 // Parámetros que recibe CADA proceso:
-// - libros: vector con los k libros completos, en el orden de urls.txt.
+// - libros: vector con los k libros completos, en el orden del manifiesto de archivos locales.
 // - vocabulario: mapa palabra -> columna; tiene las mismas columnas en todos.
 // - rango: identificador de ESTE proceso (r), entre 0 y q-1.
 // - procesos: cantidad TOTAL de procesos (q), indicada con mpirun -np q.
@@ -174,7 +174,7 @@ void guardar(const std::vector<Libro>& libros, const Vocabulario& vocabulario,
     resumen.exceptions(std::ios::failbit | std::ios::badbit);
     resumen << "libros,palabras_unicas,procesos,tiempo_serial,tiempo_paralelo,speedup,coinciden,observacion\n";
     const double speedup = paralelo > 0 ? serial / paralelo : 0;
-    std::string nota = "Medición única; tiempos de conteo, sin descarga ni vocabulario.";
+    std::string nota = "Medición única; tiempos de conteo, sin lectura de archivos ni vocabulario.";
     if (paralelo <= 0) nota = "Tiempo paralelo igual a cero: speedup no definido.";
     else if (speedup < 1.2) nota += " Speedup menor que 1.2: comunicación, reparto desigual y competencia por CPU pueden dominar. Probar libros más largos o menos procesos.";
     if (!iguales) nota = "ERROR: las matrices serial y paralela no coinciden.";
@@ -217,19 +217,19 @@ int main(int argc, char** argv) {
     // &procesos recibe q. Con -np 4, esta variable vale 4 en TODOS los rangos.
     MPI_Comm_size(MPI_COMM_WORLD, &procesos);
     try {
-        // SOLO EL PROCESO 0 descarga y prepara la salida. Los demás saltan
-        // este bloque para no descargar varias veces ni escribir los mismos archivos.
+        // SOLO EL PROCESO 0 registra los TXT locales y prepara la salida. Los demás
+        // saltan este bloque para no escribir simultáneamente el manifiesto.
         if (rango == 0) {
             std::filesystem::create_directories("resultados");
             // Eliminar solo productos anteriores para no confundirlos con esta ejecución.
             for (const auto& nombre : {"resumen.csv", "matriz_bolsa_palabras.csv", "reporte_resultados.pdf"})
                 std::filesystem::remove(std::filesystem::path("resultados") / nombre);
             const char* python = std::getenv("PYTHON");
-            std::string comando = citarShell(python ? python : "python3") + " scripts/descargar_libros.py";
-            if (std::system(comando.c_str()) != 0) throw std::runtime_error("Falló la descarga; ejecución cancelada.");
+            std::string comando = citarShell(python ? python : "python3") + " scripts/preparar_libros.py";
+            if (std::system(comando.c_str()) != 0) throw std::runtime_error("Falló la preparación de los TXT locales; ejecución cancelada.");
         }
         // TODOS llegan a esta barrera: quien llega antes espera a los demás.
-        // Así nadie lee antes de que 0 termine de descargar. La barrera sincroniza;
+        // Así nadie lee antes de que 0 termine de preparar el manifiesto. La barrera sincroniza;
         // no transmite los textos. Los archivos son accesibles desde la misma PC.
         MPI_Barrier(MPI_COMM_WORLD);
         // Cada proceso carga su propia copia de los textos desde los archivos.
